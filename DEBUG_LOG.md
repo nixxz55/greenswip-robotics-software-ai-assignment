@@ -13,6 +13,16 @@ This log truthfully documents the AI tools used, actual defects found in the sup
 
 ---
 
+## Initial AI Prompts Used
+
+> **Note:** The entries below are **concise paraphrased summaries** of the initial workflow prompts used during development (rather than verbatim archived transcripts).
+
+- **Module A (Paraphrased prompt — Inspect and debug ROS 2 EKF localization starter):** *"Inspect `mock_sensors.py` and `ekf_buggy.yaml` on ROS 2 Jazzy, identify missing TF transforms, invalid odometry orientations/covariances, warnings, and EKF prediction instabilities, and build fixed launch/config files in `solution/module_a/` without modifying original resources."*
+- **Module B (Paraphrased prompt — Video-based detection and safe Ackermann velocity control):** *"Inspect `sample_path.mp4` and `Vision_control_starter.py`, then implement OpenCV green-object tracking and Ackermann-safe `/cmd_vel` publishing with velocity limits, center deadband, PD + EMA smoothing, sharp-turn speed scaling, `/manual_override`, and a 0.5 s safety watchdog."*
+- **Module C (Paraphrased prompt — Configure Nav2 pipeline and waypoint navigation with pause/cancellation):** *"Inspect the assignment PDF and starter Nav2 files, complete `nav2_params_snippet.yaml` for a 0.8 m × 0.6 m Ackermann vehicle (`1.2 m` minimum turning radius) using Regulated Pure Pursuit and Smac Hybrid-A* (`allow_unknown: false`), and implement a 3-waypoint `BasicNavigator` mission in `nav2_commander_task.py` with `/pause_nav` abort handling."*
+
+---
+
 ## 2. Initial Defects Found in Supplied Starter Files
 
 Every original file in `resources/Greenswip_autonomy_sprint/` was inspected prior to editing:
@@ -61,6 +71,22 @@ Every original file in `resources/Greenswip_autonomy_sprint/` was inspected prio
   1. `_publish_nav2_visual_markers` initially published only once at goal acceptance (`IndexError` in late-subscribing listeners).
   2. Multi-threaded `vis_timer` threw `The following exception was never retrieved: Failed to publish: publisher's context is invalid` on `SIGINT` shutdown.
 - **Correction & verification:** Moved `/nav2_visual_markers` publishing (with `Marker.DELETE` cleanup) into the 20 Hz `_publish_state_and_visuals` timer and routed all publishers through `_safe_pub()`. Re-verified all 4 Module C tests in `ROS_DOMAIN_ID=44` (`params_file` logging, `[0.6, 0.8, 0.6, 0.8]` footprint, `/nav2_visual_markers`, `/simulated_nav_pose`, 3-waypoint execution, `/pause_nav` cancel/resume, and `FollowWaypoints`) with zero tracebacks.
+
+---
+
+## AI-Generated Mistakes and Corrections
+
+To distinguish causes honestly, the cases below separate **AI-suggested / initial implementation omissions** from **ROS 2 desktop/runtime integration behaviors** uncovered during live testing.
+
+### CASE 1: EKF Prediction Frequency (`ekf_fixed.yaml`)
+- **Initial AI-suggested change & mistake:** While fixing `ekf_buggy.yaml` for 20 Hz sensor inputs (`0.05 s` period), the initial EKF parameter update increased `sensor_timeout` from `0.01` s to `0.1` s without enabling `predict_to_current_time: true`.
+- **How runtime measurements exposed it:** Measuring live output with `ros2 topic hz /odometry/filtered` in `ROS_DOMAIN_ID=42` revealed that `/odometry/filtered` dropped from the expected `30.000 Hz` down to **`20.008 Hz`** (`min: 0.032s, max: 0.068s`). Without fake `0.01 s` sensor timeouts, `ekf_node` waited for arriving 20 Hz sensor messages instead of emitting intermediate prediction updates on the 30 Hz filter cycle.
+- **Diagnostic check & correction:** Checking `/opt/ros/jazzy/share/robot_localization/params/ekf.yaml` and `ros2 param list /ekf_filter_node` identified the `predict_to_current_time` parameter. Adding `predict_to_current_time: true` alongside `sensor_timeout: 0.1` in `solution/module_a/ekf_fixed.yaml` restored a steady **~30 Hz** output (`30.003 Hz`, `min: 0.033s, max: 0.034s`; later re-verified at `30.000 Hz` in `ROS_DOMAIN_ID=47`).
+
+### CASE 2: OpenCV GUI Event Loop (`vision_control_starter.py`)
+- **Initial implementation & runtime integration issue:** In the initial GUI integration of `vision_control_starter.py`, running `rclpy.spin()` with Qt5's default Wayland backend on Ubuntu 24.04 prevented timely Wayland/Qt event processing (`QSocketNotifier: Can only be used with threads started with QThread`), causing the `"Vision Control Debug"` window to show `"Not Responding"`; additionally, four early `return` paths in `process_frame()` skipped `cv2.waitKey(1)`. During the first `spin_once` refactor, another implementation mistake surfaced during `SIGINT` teardown: `rclpy._rclpy_pybind11.RCLError: Failed to publish: publisher's context is invalid`. (The original freeze was a desktop Qt5/Wayland + ROS event-loop integration bug combined with missed `cv2.waitKey(1)` paths in the initial implementation, whereas the `SIGINT` `RCLError` was introduced during the first AI-assisted `spin_once` rewrite.)
+- **Corrected implementation:** Set `QT_QPA_PLATFORM=xcb` before importing `cv2` when `DISPLAY` is active, decoupled overlay preparation (`_render_debug_overlay()`) from GUI event pumping, and updated `main()` to run `rclpy.spin_once(node, timeout_sec=0.01)` paired with `pump_debug_window()` and `cv2.waitKey(1)`. Added `try/except cv2.error` around `cv2.getWindowProperty(..., WND_PROP_VISIBLE)` and `_safe_publish()` checking `rclpy.ok()`.
+- **Post-fix verification:** Tested afterward in GUI mode (`show_debug_window:=true`, `ROS_DOMAIN_ID=46`): confirmed GUI responsiveness and window visibility (`xwininfo` exit `0`, `Map State: IsViewable`, zero `QSocketNotifier` errors), live `/manual_override` stop (`1.0 ms`), end-of-video watchdog (`0.459–0.460 s`), and clean `SIGINT` shutdown with zero `RCLError` tracebacks.
 
 ---
 
