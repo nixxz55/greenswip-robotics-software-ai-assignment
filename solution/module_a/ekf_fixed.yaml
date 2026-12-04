@@ -1,0 +1,45 @@
+ekf_filter_node:
+  ros__parameters:
+    # Preserve 30 Hz EKF output frequency
+    frequency: 30.0
+
+    # Sensors publish at 20 Hz (0.05 s interval).
+    # 0.1 s (2x period) prevents false sensor timeout drops under normal jitter.
+    sensor_timeout: 0.1
+
+    # Predict forward to current time on 30 Hz ticks between 20 Hz sensor updates
+    # so /odometry/filtered maintains a steady 30 Hz output without relying on
+    # premature sensor timeouts.
+    predict_to_current_time: true
+
+    # Small TF lookup tolerance avoids transient startup transform warnings.
+    transform_timeout: 0.1
+
+    two_d_mode: true
+    publish_tf: true
+
+    map_frame: map
+    odom_frame: odom
+    base_link_frame: base_footprint
+    world_frame: odom
+
+    # Fuse x, y, yaw, vx, and vyaw from wheel odometry.
+    # vy (index 7) is disabled because Ackermann vehicles cannot move laterally
+    # and its twist covariance is unset.
+    odom0: /wheel/odom
+    odom0_config: [true,  true,  false,
+                   false, false, true,
+                   true,  false, false,
+                   false, false, true,
+                   false, false, false]
+
+    # Fuse only angular_velocity.z (vyaw, index 11) from /imu/data, which has a
+    # valid covariance (0.01). Orientation (fixed w=1.0, zero covariance) and
+    # linear_acceleration.x (constant 0.02 m/s^2, zero covariance) are excluded.
+    imu0: /imu/data
+    imu0_config: [false, false, false,
+                  false, false, false,
+                  false, false, false,
+                  false, false, true,
+                  false, false, false]
+    imu0_remove_gravitational_acceleration: true
