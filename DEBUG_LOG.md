@@ -98,6 +98,17 @@ To distinguish causes honestly, the cases below separate **AI-suggested / initia
 
 ---
 
+## Workflow Automation – Number-Based Shortcut Launcher
+
+To reduce repetitive terminal operations, save development and testing time, and minimize command-entry mistakes across multi-terminal ROS 2 runs, I created a local number-based shortcut launcher utility outside the Git repository (`~/bin/greenswip` with numbered shortcuts `1`–`12`):
+
+- **Module & domain coverage:** Organizes 12 shortcuts across **Module A** (`ROS_DOMAIN_ID=42`), **Module B** (`ROS_DOMAIN_ID=43`), and **Module C** (`ROS_DOMAIN_ID=44`).
+- **Supported workflows:** Includes launching ROS 2 nodes (`launch_module_a.py`, `vision_control_starter.py`, `mock_nav2_server.py`, `nav2_commander_task.py`), opening RViz2 (`rviz2` and `rviz2 -d .../module_c.rviz`), monitoring topics (`ros2 topic hz /odometry/filtered`, `ros2 topic echo /cmd_vel`), triggering/releasing manual override (`/manual_override`), and triggering/releasing navigation pause/resume (`/pause_nav`).
+- **Preview & confirmation safety:** Displays the selected module label, description, and full ROS 2 command for review before execution, then requires bare `Enter` confirmation (`Press ENTER to execute or Ctrl+C to cancel.`); `Ctrl+C` (or non-empty input) cancels cleanly without executing the command.
+- **Scope:** This is a personal local workflow automation utility used only to streamline development and demonstration; it is not part of the core ROS 2 implementation and does not replace or modify any module node or configuration.
+
+---
+
 ## 5. Remaining Limitations
 
 - Module A assumes zero IMU mounting offset (`0, 0, 0`) from `base_link` and excludes zero-covariance mock IMU channels.
